@@ -104,6 +104,7 @@ jobs:
     with:
       policy-working-dir: ${{ matrix.policy-working-dir }}
 
+  # TEST ONLY: this branch also lets the workflow run for pull requests of flavio.
   # Proposes a fix, as a draft pull request that targets the branch of the failing pull request.
   # It starts only when Renovate opened the pull request and pushed the failing commit. A person
   # who pushes to the branch, for example to fix it by hand, does not start it.
@@ -113,8 +114,8 @@ jobs:
     if: >-
       ${{ always() && needs.policy-CI.result == 'failure'
       && github.event_name == 'pull_request'
-      && github.event.pull_request.user.login == 'renovate[bot]'
-      && github.actor == 'renovate[bot]'
+      && contains(fromJSON('["renovate[bot]", "flavio"]'), github.event.pull_request.user.login)
+      && contains(fromJSON('["renovate[bot]", "flavio"]'), github.actor)
       && github.event.pull_request.head.repo.full_name == github.repository }}
     permissions:
       contents: read
