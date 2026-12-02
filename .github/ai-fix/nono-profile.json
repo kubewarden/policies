@@ -26,9 +26,12 @@
       "$WORKDIR/policies",
       "$HOME/.cargo/registry",
       "$HOME/.cargo/git",
-      "$HOME/go/pkg"
+      "$HOME/go/pkg",
+      "$HOME/.cache/wasmtime",
+      "$HOME/.cache/golangci-lint"
     ],
     "read": [
+      "/usr/include",
       "/usr/libexec",
       "/opt/hostedtoolcache",
       "$HOME/.kwctl",

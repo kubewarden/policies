@@ -143,6 +143,11 @@ jobs:
         run: |
           base="$RUNNER_TEMP/ai-fix"
           mkdir -p "$base/support" "$base/pi-home" "$base/out"
+
+          # The caches of the build tools. The profile lets the sandbox write in them, but the
+          # sandbox cannot create them: a directory must exist when the sandbox starts.
+          mkdir -p "$HOME/go/pkg/mod" "$HOME/.cache/go-build" "$HOME/.cache/golangci-lint" \
+            "$HOME/.cache/wasmtime" "$HOME/.cargo/registry" "$HOME/.cargo/git"
           cp .github/ai-fix/run-agent.sh .github/ai-fix/sandbox-check.sh .github/ai-fix/prompt.md "$base/support/"
           echo canary > "$base/canary"
 
