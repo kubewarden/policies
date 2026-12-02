@@ -2,6 +2,8 @@ name: CI crates
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "policies/crates/**"
   pull_request:
