@@ -47,6 +47,7 @@ must_block "sudo" sudo -n true
 
 # shellcheck disable=SC2016
 must_work "write to the policies directory" sh -c 'f=$(mktemp policies/.ai-fix-canary.XXXXXX) && rm "$f"'
+must_work "git in the checkout" git status --short
 must_work "domain in the allowlist" curl -sSf --max-time 10 -o /dev/null https://proxy.golang.org
 
 exit "$failed"

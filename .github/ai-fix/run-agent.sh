@@ -13,7 +13,7 @@
 # Results in AI_FIX_OUT:
 #   fix.patch      the change of the agent. Only when the targets pass again.
 #   summary.md     the text of the agent for the pull request
-#   status         "fixed", "no-change", "not-verified" or "targets-fail"
+#   status         "fixed", "no-change", "not-verified", "targets-fail" or "error"
 #   agent.log, verify.log, sessions/   for debugging
 
 set -uo pipefail
@@ -24,7 +24,16 @@ agent_timeout=${AI_FIX_AGENT_TIMEOUT:-35m}
 target_timeout=${AI_FIX_TARGET_TIMEOUT:-15m}
 
 mkdir -p "$AI_FIX_OUT/sessions"
-base=$(git rev-parse HEAD)
+
+# Stops with an error. Without this, a broken git gives an empty patch, and the result looks like
+# "the agent changed nothing".
+fail() {
+	echo "error" >"$AI_FIX_OUT/status"
+	echo "run-agent.sh: $*" >&2
+	exit 1
+}
+
+base=$(git rev-parse HEAD) || fail "git cannot read the checkout"
 
 # Git runs with these options, so that the configuration of the checkout cannot run a program.
 git_safe() {
@@ -51,10 +60,11 @@ export GIT_INDEX_FILE="$AI_FIX_OUT/git-index"
 export GIT_OBJECT_DIRECTORY="$AI_FIX_OUT/git-objects"
 export GIT_ALTERNATE_OBJECT_DIRECTORIES="$PWD/.git/objects"
 mkdir -p "$GIT_OBJECT_DIRECTORY"
-cp .git/index "$GIT_INDEX_FILE"
+cp .git/index "$GIT_INDEX_FILE" || fail "cannot copy the git index"
 
-git_safe add -A
-git_safe diff --cached --no-ext-diff --no-textconv --no-color "$base" >"$AI_FIX_OUT/candidate.patch"
+git_safe add -A || fail "git add failed"
+git_safe diff --cached --no-ext-diff --no-textconv --no-color "$base" >"$AI_FIX_OUT/candidate.patch" ||
+	fail "git diff failed"
 
 if [ ! -s "$AI_FIX_OUT/candidate.patch" ]; then
 	echo "no-change" >"$AI_FIX_OUT/status"

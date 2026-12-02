@@ -61,7 +61,10 @@
       "AI_FIX_PROMPT",
       "AI_FIX_MODEL",
       "AI_FIX_PI_DIR"
-    ]
+    ],
+    "set_vars": {
+      "GIT_CONFIG_NOSYSTEM": "1"
+    }
   },
   "network": {
     "block": false,
