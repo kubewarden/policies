@@ -103,3 +103,28 @@ jobs:
         policy-working-dir: ${{ fromJSON(needs.calculate-policy-matrix.outputs.policy_working_dirs) }}
     with:
       policy-working-dir: ${{ matrix.policy-working-dir }}
+
+  # Proposes a fix, as a draft pull request that targets the branch of the failing pull request.
+  # It starts only when Renovate opened the pull request and pushed the failing commit. A person
+  # who pushes to the branch, for example to fix it by hand, does not start it.
+  ai-fix:
+    name: AI fix
+    needs: policy-CI
+    if: >-
+      ${{ always() && needs.policy-CI.result == 'failure'
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.user.login == 'renovate[bot]'
+      && github.actor == 'renovate[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      copilot-requests: write
+    uses: ./.github/workflows/ai-fix.yaml
+    with:
+      scope: policies
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      AI_FIX_API_KEY: ${{ secrets.AI_FIX_API_KEY }}

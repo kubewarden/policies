@@ -1,0 +1,8 @@
+{
+  "name": "ai-fix",
+  "private": true,
+  "description": "Pins the agent that the ai-fix workflow runs. Renovate updates it.",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0"
+  }
+}

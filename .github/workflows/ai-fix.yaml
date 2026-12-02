@@ -1,0 +1,246 @@
+name: AI fix
+
+# Called by the CI workflows when a job fails on a pull request of Renovate. An AI agent tries to
+# fix the failure. When it succeeds, this workflow opens a draft pull request that targets the
+# branch of the Renovate pull request. A person reviews and merges it. See "Get Help with a Failing
+# CI" in CONTRIBUTING.md.
+#
+# The jobs have different rights, so the code of the pull request and the agent never run next to a
+# token that can write:
+#
+#   collect-logs  reads the logs of the failed jobs. It has no secret.
+#   fix           runs the agent in a sandbox (nono). It can read the repository and it can call
+#                 the model. It cannot write to the repository or to the pull request.
+#   open-pr       applies the patch of the agent and opens the pull request, with the token of the
+#                 GitHub App. It never runs the code of the repository.
+
+on:
+  workflow_call:
+    inputs:
+      scope:
+        description: 'What failed: "policies" for the CI workflow, "crates" for the CI crates workflow'
+        required: true
+        type: string
+    secrets:
+      APP_ID:
+        description: ID of the GitHub App that opens the pull request
+        required: true
+      APP_PRIVATE_KEY:
+        description: Private key of the GitHub App
+        required: true
+      AI_FIX_API_KEY:
+        description: >-
+          Key of the model provider. Without it, the agent uses the Copilot models that the
+          token of the job can reach.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  collect-logs:
+    name: Collect the logs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the logs of the jobs of this run
+      pull-requests: read # the changes of the pull request
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: .github/ai-fix
+          persist-credentials: false
+
+      - name: Collect the logs of the failed jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_FIX_SCOPE: ${{ inputs.scope }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/ai-fix-logs" .github/ai-fix/collect-logs.sh
+
+      - name: Upload the logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-fix-logs-${{ inputs.scope }}
+          path: ${{ runner.temp }}/ai-fix-logs
+          retention-days: 3
+
+  fix:
+    name: Fix
+    needs: collect-logs
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    # A new push of Renovate starts a new attempt and stops the old one
+    concurrency:
+      group: ai-fix-${{ inputs.scope }}-${{ github.event.pull_request.head.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      copilot-requests: write # lets the agent use the Copilot models with the token of this job
+    outputs:
+      has-patch: ${{ steps.result.outputs.has-patch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      # The same tools as CI. These steps run before the sandbox and the token of the model is not
+      # in their environment.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+      - name: Install dependencies
+        uses: ./.github/actions/install-dependencies
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install the sandbox and the agent
+        run: |
+          source .github/ai-fix/versions.env
+          bin="$RUNNER_TEMP/ai-fix/bin"
+          mkdir -p "$bin"
+          archive="nono-${NONO_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/nolabs-ai/nono/releases/download/${NONO_VERSION}/${archive}"
+          echo "${NONO_CHECKSUM}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$bin" nono
+          echo "$bin" >> "$GITHUB_PATH"
+
+          # The agent is installed outside of the workspace, so it does not end up in the patch
+          mkdir -p "$RUNNER_TEMP/ai-fix/pi"
+          cp .github/ai-fix/package.json .github/ai-fix/package-lock.json "$RUNNER_TEMP/ai-fix/pi/"
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ai-fix/pi"
+          echo "$RUNNER_TEMP/ai-fix/pi/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Download the logs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ai-fix-logs-${{ inputs.scope }}
+          path: ${{ runner.temp }}/ai-fix/logs
+
+      # The files that the sandbox reads come from a directory outside of the workspace. The sandbox
+      # cannot change them.
+      - name: Prepare the sandbox
+        env:
+          AI_FIX_BASE_URL: ${{ vars.AI_FIX_BASE_URL || 'https://api.githubcopilot.com' }}
+          AI_FIX_API: ${{ vars.AI_FIX_API || 'openai-completions' }}
+          AI_FIX_MODEL: ${{ vars.AI_FIX_MODEL || 'claude-sonnet-5.5' }}
+          AI_FIX_HEADERS: ${{ vars.AI_FIX_HEADERS }}
+        run: |
+          base="$RUNNER_TEMP/ai-fix"
+          mkdir -p "$base/support" "$base/pi-home" "$base/out"
+          cp .github/ai-fix/run-agent.sh .github/ai-fix/sandbox-check.sh .github/ai-fix/prompt.md "$base/support/"
+          echo canary > "$base/canary"
+
+          # The agent calls the proxy of nono on this port. The proxy adds the key of the model.
+          headers=${AI_FIX_HEADERS:-'{"Copilot-Integration-Id":"agentic-workflows"}'}
+          jq -n --arg api "$AI_FIX_API" --arg model "$AI_FIX_MODEL" --argjson headers "$headers" \
+            '{providers: {llm: {baseUrl: "http://127.0.0.1:18080/llm", api: $api, apiKey: "$AI_FIX_LLM_TOKEN",
+              headers: $headers, models: [{id: $model, name: $model}]}}}' >"$base/pi-home/models.json"
+          jq --arg upstream "$AI_FIX_BASE_URL" '.network.custom_credentials.llm.upstream = $upstream' \
+            .github/ai-fix/nono-profile.json >"$base/profile.json"
+
+      # Stops the job when the runner cannot enforce the profile
+      - name: Check the sandbox
+        run: |
+          base="$RUNNER_TEMP/ai-fix"
+          nono setup --check-only
+          nono run --profile "$base/profile.json" --silent --proxy-port 18080 --allow-cwd \
+            --read "$base/support" -- bash "$base/support/sandbox-check.sh" "$base/canary"
+
+      - name: Run the agent
+        env:
+          # nono keeps this key. The agent only gets a token that works with the proxy of nono.
+          AI_FIX_LLM_KEY: ${{ secrets.AI_FIX_API_KEY || github.token }}
+          AI_FIX_MODEL: ${{ vars.AI_FIX_MODEL || 'claude-sonnet-5.5' }}
+        run: |
+          base="$RUNNER_TEMP/ai-fix"
+          export AI_FIX_LOGS="$base/logs" AI_FIX_OUT="$base/out" AI_FIX_PI_DIR="$base/pi-home" \
+            AI_FIX_PROMPT="$base/support/prompt.md"
+          nono run --profile "$base/profile.json" --silent --proxy-port 18080 --allow-cwd \
+            --allow "$AI_FIX_OUT" --allow "$AI_FIX_PI_DIR" \
+            --read "$AI_FIX_LOGS" --read "$base/support" --read "$base/pi" \
+            -- bash "$base/support/run-agent.sh"
+
+      # Only look at the files that the agent cannot make into something else than text
+      - name: Read the result
+        id: result
+        run: |
+          out="$RUNNER_TEMP/ai-fix/out"
+          status=$(head -c 40 "$out/status" 2>/dev/null | tr -cd 'a-z-')
+          echo "The result of the agent: ${status:-none}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = "fixed" ] && [ -s "$out/fix.patch" ]; then
+            echo "has-patch=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-fix-result-${{ inputs.scope }}
+          path: ${{ runner.temp }}/ai-fix/out
+          retention-days: 3
+          if-no-files-found: ignore
+
+  open-pr:
+    name: Open the pull request
+    needs: fix
+    if: needs.fix.outputs.has-patch == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ai-fix-pr-${{ inputs.scope }}-${{ github.event.pull_request.head.ref }}
+      cancel-in-progress: false
+    # The token of this job has no rights. The token of the GitHub App writes.
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          app-id: ${{ secrets.APP_ID }} # zizmor: ignore[secrets-outside-env]
+          private-key: ${{ secrets.APP_PRIVATE_KEY }} # zizmor: ignore[secrets-outside-env]
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          # The least rights to push a branch and to open a pull request. No "workflows" right:
+          # GitHub refuses a push that changes .github/workflows.
+          permission-contents: write
+          permission-pull-requests: write
+
+      # The checkout keeps the token of the GitHub App, because the next steps push with it. This
+      # job runs no code of the repository and it uploads no artifact.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Download the result
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ai-fix-result-${{ inputs.scope }}
+          path: ${{ runner.temp }}/ai-fix-result
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SCOPE: ${{ inputs.scope }}
+          AI_FIX_MODEL: ${{ vars.AI_FIX_MODEL || 'claude-sonnet-5.5' }}
+        run: |
+          RESULT_DIR="$RUNNER_TEMP/ai-fix-result" .github/ai-fix/open-pr.sh

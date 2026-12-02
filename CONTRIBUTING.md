@@ -146,6 +146,63 @@ under `policies/crates/` are all Rust and are included in the `*-rust` targets
 for `test` and `lint` (consistent with the full-repo targets), but not for
 `e2e-tests` since crates have no end-to-end tests.
 
+# Get Help with a Failing CI
+
+When a job of the `CI` or the `CI crates` workflow fails on a pull request that
+Renovate opened, the [`AI fix`](.github/workflows/ai-fix.yaml) workflow asks an
+AI agent to fix it. The agent never changes the pull request of Renovate. When
+it finds a fix, the workflow opens a **draft pull request that targets the
+branch of the Renovate pull request**. A person reviews it and merges it, or
+closes it. The pull requests of Renovate can have automerge, so the agent never
+pushes to their branch.
+
+The workflow starts only when Renovate opened the pull request **and** Renovate
+pushed the failing commit. When a person pushes to the branch, for example to
+fix it by hand, it does not start. When Renovate pushes again, the agent makes
+a new attempt, and it updates the same fix pull request.
+
+How it works:
+
+1. `collect-logs` saves the logs of the failed jobs, and the changes of the pull
+   request.
+2. `fix` runs the agent ([pi](https://pi.dev)) in a sandbox
+   ([nono](https://nono.sh)). The agent can read the checkout and change the
+   files in `policies/`. The rest of the checkout, including `.git` and
+   `.github`, is read-only. The agent can run the tools of CI, and it can reach
+   the Go and Rust package registries, GitHub and the model. It cannot read the
+   credentials of the runner, use the Docker socket, or reach other hosts. The
+   key of the model stays outside of the sandbox: the proxy of nono adds it to
+   the requests. The job fails before the agent starts when the sandbox does not
+   block what it must block (`.github/ai-fix/sandbox-check.sh`). After the
+   agent, the job runs the failed `make` targets again in the sandbox. It makes
+   a patch only when they pass.
+3. `open-pr` applies the patch and opens the pull request with the token of the
+   GitHub App. It never runs the code of the repository. The app has no
+   `workflows` right, so GitHub refuses a push that changes a workflow.
+
+Review the pull request as you review any other change. CI runs on it too.
+
+The instructions of the agent are in
+[`.github/ai-fix/prompt.md`](.github/ai-fix/prompt.md). The versions of the
+sandbox and of the agent are pinned (`.github/ai-fix/versions.env`,
+`.github/ai-fix/package-lock.json`), and Renovate updates them.
+
+By default the agent uses the Copilot models, billed to the organization with
+the token of the job. To use another provider, set the repository variables
+`AI_FIX_BASE_URL`, `AI_FIX_MODEL` and, when needed, `AI_FIX_API` (the API that
+pi uses, `openai-completions` by default) and `AI_FIX_HEADERS` (a JSON object).
+Then add the secret `AI_FIX_API_KEY`. The secrets `APP_ID` and `APP_PRIVATE_KEY`
+are the ones that the release workflows use. The app needs the `contents` and
+`pull requests` write rights. It does not need the `workflows` right, and
+without it GitHub refuses a push that changes a workflow.
+
+Keep in mind:
+
+- The agent cannot change `.github/`, but a person can, like for any workflow.
+  Renovate does not. Review the changes to `.github/` with care.
+- Do not put a secret in the arguments of a command that runs in the agent job.
+  The sandbox can read the command line of other processes.
+
 # How to Release a Policy
 
 Every release starts from a git tag with the pattern `<policy-name>/v<version>`.

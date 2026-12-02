@@ -1,0 +1,93 @@
+{
+  "extends": "default",
+  "meta": {
+    "name": "ai-fix",
+    "description": "Sandbox of the AI agent that proposes a fix for a failing Renovate pull request"
+  },
+  "groups": {
+    "include": [
+      "rust_runtime",
+      "go_runtime",
+      "go_runtime_linux",
+      "node_runtime",
+      "git_config",
+      "linux_temp_read"
+    ]
+  },
+  "security": {
+    "signal_mode": "isolated",
+    "capability_elevation": false
+  },
+  "linux": {
+    "af_unix_mediation": "pathname"
+  },
+  "filesystem": {
+    "allow": [
+      "$WORKDIR/policies",
+      "$HOME/.cargo/registry",
+      "$HOME/.cargo/git",
+      "$HOME/go/pkg"
+    ],
+    "read": [
+      "/usr/libexec",
+      "/opt/hostedtoolcache",
+      "$HOME/.kwctl",
+      "$HOME/.binaryen",
+      "$HOME/.opa"
+    ]
+  },
+  "environment": {
+    "allow_vars": [
+      "PATH",
+      "HOME",
+      "USER",
+      "LOGNAME",
+      "LANG",
+      "LC_*",
+      "TERM",
+      "TZ",
+      "CI",
+      "GOROOT",
+      "GOPATH",
+      "GOFLAGS",
+      "GOTOOLCHAIN",
+      "CARGO_HOME",
+      "RUSTUP_HOME",
+      "AI_FIX_OUT",
+      "AI_FIX_LOGS",
+      "AI_FIX_PROMPT",
+      "AI_FIX_MODEL",
+      "AI_FIX_PI_DIR"
+    ]
+  },
+  "network": {
+    "block": false,
+    "allow_domain": [
+      "proxy.golang.org",
+      "sum.golang.org",
+      "storage.googleapis.com",
+      "github.com",
+      "codeload.github.com",
+      "objects.githubusercontent.com",
+      "index.crates.io",
+      "static.crates.io",
+      "crates.io",
+      "static.rust-lang.org"
+    ],
+    "credentials": [
+      "llm"
+    ],
+    "custom_credentials": {
+      "llm": {
+        "upstream": "https://api.githubcopilot.com",
+        "credential_key": "env://AI_FIX_LLM_KEY",
+        "env_var": "AI_FIX_LLM_TOKEN",
+        "inject_header": "Authorization",
+        "credential_format": "Bearer {}"
+      }
+    }
+  },
+  "workdir": {
+    "access": "read"
+  }
+}

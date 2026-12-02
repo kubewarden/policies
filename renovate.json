@@ -16,7 +16,10 @@
     {
       "customType": "regex",
       "description": "Update the tool versions and checksums in versions.env",
-      "managerFilePatterns": ["/^versions\\.env$/"],
+      "managerFilePatterns": [
+        "/^versions\\.env$/",
+        "/^\\.github/ai-fix/versions\\.env$/"
+      ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s*\\n\\w+_VERSION=\"(?<currentValue>[^\"]+)\"",
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))? digestVersion=(?<currentValue>\\S+)\\s*\\n\\w+_CHECKSUM=\"(?<currentDigest>[a-f0-9]{64})\""
@@ -24,6 +27,14 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "bundle the updates of the tools of the AI fix workflow together: the sandbox and the agent. They change no policy, so no policy CI job runs for them",
+      "matchFileNames": [".github/ai-fix/**"],
+      "groupName": "AI fix tools",
+      "groupSlug": "ai-fix-tools",
+      "semanticCommits": "enabled",
+      "semanticCommitType": "build"
+    },
     {
       "description": "bundle Rust dependencies updates together",
       "matchManagers": ["cargo"],
