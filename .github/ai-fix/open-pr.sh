@@ -59,8 +59,9 @@ git apply --index "$patch"
 passed=$(grep -a '^== PASS: ' "$RESULT_DIR/verify.log" 2>/dev/null | sed 's/^== PASS: /- `/; s/$/`/' | head -n 20 || true)
 
 title="chore(deps): proposed fix for the CI failure of #$PR_NUMBER"
+# The DCO check of the repository needs a Signed-off-by line, so the commit uses -s.
 git -c user.name="Kubewarden bot" -c user.email="cncf-kubewarden-maintainers@lists.cncf.io" \
-	commit --quiet -F - <<EOF
+	commit --quiet -s -F - <<EOF
 $title
 
 An AI agent wrote this change in a sandbox. A person must review it.

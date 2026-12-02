@@ -148,7 +148,8 @@ jobs:
           # sandbox cannot create them: a directory must exist when the sandbox starts.
           mkdir -p "$HOME/go/pkg/mod" "$HOME/.cache/go-build" "$HOME/.cache/golangci-lint" \
             "$HOME/.cache/wasmtime" "$HOME/.cargo/registry" "$HOME/.cargo/git"
-          cp .github/ai-fix/run-agent.sh .github/ai-fix/sandbox-check.sh .github/ai-fix/prompt.md "$base/support/"
+          cp .github/ai-fix/run-agent.sh .github/ai-fix/progress.jq .github/ai-fix/sandbox-check.sh \
+            .github/ai-fix/prompt.md "$base/support/"
           echo canary > "$base/canary"
 
           # The agent calls the proxy of nono on this port. The proxy adds the key of the model.
