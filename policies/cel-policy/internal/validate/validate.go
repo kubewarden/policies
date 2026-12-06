@@ -61,8 +61,9 @@ func Validate(payload []byte) ([]byte, error) {
 		}
 	}
 
+	// `oldObject` keeps its historical behavior: an empty map when absent.
 	oldObject := map[string]any{}
-	if request.OldObject != nil {
+	if !isNullOrAbsent(request.OldObject) {
 		err = json.Unmarshal(request.OldObject, &oldObject)
 		if err != nil {
 			return nil, fmt.Errorf("cannot unmarshal request oldObject %w", err)
@@ -79,14 +80,9 @@ func Validate(payload []byte) ([]byte, error) {
 		"oldObject": oldObject,
 		"request":   requestMap,
 		"namespaceObject": func() ref.Val {
-			// lazy load namespaceObject. On DELETE requests `object` is
-			// null, so the namespace is taken from `oldObject`.
-			objectNamespace := namespaceOf(object)
-			if objectNamespace == "" {
-				objectNamespace = namespaceOf(oldObject)
-			}
-			if objectNamespace != "" {
-				return getNamespaceObject(objectNamespace)
+			// lazy load namespaceObject
+			if namespaceName := requestNamespace(request); namespaceName != "" {
+				return getNamespaceObject(namespaceName)
 			}
 
 			return types.NullValue
@@ -137,15 +133,17 @@ func nullIfAbsent(object map[string]any) any {
 	return object
 }
 
-// namespaceOf returns `metadata.namespace` of the given object, or an empty
-// string when it is not set.
-func namespaceOf(object map[string]any) string {
-	objectMeta, ok := object["metadata"].(map[string]any)
-	if !ok {
+// requestNamespace returns the namespace used to populate `namespaceObject`.
+// Like Kubernetes ValidatingAdmissionPolicy, it comes from the admission
+// request rather than from the object, so it is also available when `object`
+// is null (DELETE) or has no metadata (e.g. CONNECT on pods/exec).
+// Requests about a Namespace carry the Namespace's own name in the namespace
+// field, so they are treated as cluster scoped, as Kubernetes does.
+func requestNamespace(request protocol.KubernetesAdmissionRequest) string {
+	if request.Kind.Group == "" && request.Kind.Version == "v1" && request.Kind.Kind == "Namespace" {
 		return ""
 	}
-	namespace, _ := objectMeta["namespace"].(string)
-	return namespace
+	return request.Namespace
 }
 
 func evalVariables(compiler *cel.Compiler, vars map[string]any, variables []settings.Variable) error {

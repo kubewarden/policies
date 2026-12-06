@@ -19,9 +19,15 @@ The policy provides the following variables:
 
 - `request`: the admission request
 - `object`: the Kubernetes resource being validated, `null` for `DELETE` requests
-- `oldObject`: the existing Kubernetes resource, only populated for `UPDATE` and `DELETE` requests
-- `namespaceObject`: the namespace of the resource being validated
+- `oldObject`: the existing Kubernetes resource, only populated for `UPDATE` and `DELETE` requests.
+  Unlike Kubernetes, where it is `null`, it is an empty map for other operations (e.g. `CREATE`)
+- `namespaceObject`: the namespace of the resource being validated, `null` for cluster scoped resources
 - `params`: the parameters found when `paramKind` and `paramRef` is defined.
+
+When the policy targets `DELETE` operations, keep in mind that `object` is `null`:
+expressions accessing its fields fail to evaluate and the request is rejected.
+Guard them, for example with `request.operation == 'DELETE' || object.spec.replicas <= 5`,
+or use `oldObject` to inspect the resource being deleted.
 
 The policy will be evaluated as `allowed` if all the CEL expressions are evaluated as `true`.
 It is required that the validations expression is a boolean, otherwise the policy will not pass the settings validation phase.
