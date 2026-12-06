@@ -241,3 +241,133 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateDeleteRequest(t *testing.T) {
+	oldObject, err := json.Marshal(&corev1.Pod{
+		Metadata: &metav1.ObjectMeta{
+			Name:      "pod-name",
+			Namespace: "default",
+		},
+	})
+	require.NoError(t, err)
+
+	tests := []struct {
+		name                       string
+		expression                 string
+		username                   string
+		rawObject                  json.RawMessage
+		expectedValidationResponse kubewardenProtocol.ValidationResponse
+	}{
+		{
+			name:       "allowed user, object absent",
+			expression: "request.userInfo.username != 'mallory'",
+			username:   "alice",
+			expectedValidationResponse: kubewardenProtocol.ValidationResponse{
+				Accepted: true,
+			},
+		},
+		{
+			name:       "allowed user, object is JSON null",
+			expression: "request.userInfo.username != 'mallory'",
+			username:   "alice",
+			rawObject:  json.RawMessage("null"),
+			expectedValidationResponse: kubewardenProtocol.ValidationResponse{
+				Accepted: true,
+			},
+		},
+		{
+			name:       "denied user, object absent",
+			expression: "request.userInfo.username != 'mallory'",
+			username:   "mallory",
+			expectedValidationResponse: kubewardenProtocol.ValidationResponse{
+				Accepted: false,
+				Message:  new("denied"),
+				Code:     new(uint16(http.StatusBadRequest)),
+			},
+		},
+		{
+			name:       "object is null and oldObject is available",
+			expression: "object == null && oldObject.metadata.name == 'pod-name'",
+			username:   "alice",
+			expectedValidationResponse: kubewardenProtocol.ValidationResponse{
+				Accepted: true,
+			},
+		},
+		{
+			name:       "namespaceObject falls back to oldObject namespace",
+			expression: "namespaceObject.metadata.labels.foo == 'bar'",
+			username:   "alice",
+			expectedValidationResponse: kubewardenProtocol.ValidationResponse{
+				Accepted: true,
+			},
+		},
+	}
+
+	request, err := json.Marshal(&kubernetes.GetResourceRequest{
+		APIVersion: "v1",
+		Kind:       "Namespace",
+		Name:       "default",
+	})
+	require.NoError(t, err)
+
+	namespace, err := json.Marshal(&corev1.Namespace{
+		Metadata: &metav1.ObjectMeta{
+			Name:   "default",
+			Labels: map[string]string{"foo": "bar"},
+		},
+	})
+	require.NoError(t, err)
+
+	mockWapcClient := &mocks.MockWapcClient{}
+	mockWapcClient.On("HostCall", "kubewarden", "kubernetes", "get_resource", request).Return(namespace, nil)
+	host.Client = mockWapcClient
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			settings, err := json.Marshal(settings.Settings{
+				Validations: []settings.Validation{
+					{Expression: test.expression, Message: "denied"},
+				},
+			})
+			require.NoError(t, err)
+
+			validationRequest := kubewardenProtocol.ValidationRequest{
+				Request: kubewardenProtocol.KubernetesAdmissionRequest{
+					Operation: "DELETE",
+					Namespace: "default",
+					UserInfo:  kubewardenProtocol.UserInfo{Username: test.username},
+					Object:    test.rawObject,
+					OldObject: oldObject,
+				},
+				Settings: settings,
+			}
+			payload, err := json.Marshal(validationRequest)
+			require.NoError(t, err)
+
+			if test.rawObject == nil {
+				// The policy server omits `object` on DELETE requests,
+				// while json.Marshal would serialize it as `null`.
+				payload = removeRequestObject(t, payload)
+			}
+
+			response, err := Validate(payload)
+			require.NoError(t, err)
+
+			validationResponse := kubewardenProtocol.ValidationResponse{}
+			require.NoError(t, json.Unmarshal(response, &validationResponse))
+			assert.Equal(t, test.expectedValidationResponse, validationResponse)
+		})
+	}
+}
+
+func removeRequestObject(t *testing.T, payload []byte) []byte {
+	t.Helper()
+
+	raw := map[string]map[string]json.RawMessage{}
+	require.NoError(t, json.Unmarshal(payload, &raw))
+	delete(raw["request"], "object")
+
+	result, err := json.Marshal(raw)
+	require.NoError(t, err)
+	return result
+}

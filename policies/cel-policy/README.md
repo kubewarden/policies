@@ -18,8 +18,8 @@ Both `validations` and `variables` fields are supported.
 The policy provides the following variables:
 
 - `request`: the admission request
-- `object`: the Kubernetes resource being validated
-- `oldObject`: the Kubernetes resource before the update, nil if the request is not an update
+- `object`: the Kubernetes resource being validated, `null` for `DELETE` requests
+- `oldObject`: the existing Kubernetes resource, only populated for `UPDATE` and `DELETE` requests
 - `namespaceObject`: the namespace of the resource being validated
 - `params`: the parameters found when `paramKind` and `paramRef` is defined.
 

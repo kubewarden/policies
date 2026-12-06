@@ -105,3 +105,32 @@
   [ "$status" -eq 1 ]
   [ $(expr "$output" : ".*found no matching overload for '_+_' applied to '(string, int).*") -ne 0 ]
 }
+
+@test "accept DELETE request without object for an allowed user" {
+  run kwctl run annotated-policy.wasm \
+    --allow-context-aware \
+    --replay-host-capabilities-interactions test_data/session.yaml \
+    --request-path test_data/delete_networkpolicy.json \
+    --settings-path test_data/settings_username.json
+
+  # this prints the output when one the checks below fails
+  echo "output = ${output}"
+
+  [ "$status" -eq 0 ]
+  [ $(expr "$output" : '.*allowed.*true') -ne 0 ]
+}
+
+@test "reject DELETE request without object for a denied user" {
+  run kwctl run annotated-policy.wasm \
+    --allow-context-aware \
+    --replay-host-capabilities-interactions test_data/session.yaml \
+    --request-path test_data/delete_networkpolicy_denied_user.json \
+    --settings-path test_data/settings_username.json
+
+  # this prints the output when one the checks below fails
+  echo "output = ${output}"
+
+  [ "$status" -eq 0 ]
+  [ $(expr "$output" : '.*allowed.*false') -ne 0 ]
+  [ $(expr "$output" : '.*mallory is not allowed to change NetworkPolicies.*') -ne 0 ]
+}

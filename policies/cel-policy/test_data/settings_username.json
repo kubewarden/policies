@@ -1,0 +1,8 @@
+{
+  "validations": [
+    {
+      "expression": "request.userInfo.username != 'mallory'",
+      "message": "mallory is not allowed to change NetworkPolicies"
+    }
+  ]
+}

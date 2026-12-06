@@ -2,6 +2,7 @@
 package validate
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,10 +50,15 @@ func Validate(payload []byte) ([]byte, error) {
 		return nil, fmt.Errorf("failed to create CEL compiler: %w", err)
 	}
 
-	object := map[string]any{}
-	err = json.Unmarshal(request.Object, &object)
-	if err != nil {
-		return nil, fmt.Errorf("cannot unmarshal request object %w", err)
+	// `object` is null on DELETE requests (and on CONNECT requests without
+	// a body). In that case expose it as CEL `null`, like Kubernetes
+	// ValidatingAdmissionPolicy does, instead of failing the evaluation.
+	var object map[string]any
+	if !isNullOrAbsent(request.Object) {
+		err = json.Unmarshal(request.Object, &object)
+		if err != nil {
+			return nil, fmt.Errorf("cannot unmarshal request object %w", err)
+		}
 	}
 
 	oldObject := map[string]any{}
@@ -69,17 +75,17 @@ func Validate(payload []byte) ([]byte, error) {
 	}
 
 	vars := map[string]any{
-		"object":    object,
+		"object":    nullIfAbsent(object),
 		"oldObject": oldObject,
 		"request":   requestMap,
 		"namespaceObject": func() ref.Val {
-			// lazy load namespaceObject
-			objectMeta, ok := object["metadata"].(map[string]any)
-			if !ok {
-				return types.NullValue
+			// lazy load namespaceObject. On DELETE requests `object` is
+			// null, so the namespace is taken from `oldObject`.
+			objectNamespace := namespaceOf(object)
+			if objectNamespace == "" {
+				objectNamespace = namespaceOf(oldObject)
 			}
-
-			if objectNamespace, ok := objectMeta["namespace"].(string); ok && objectNamespace != "" {
+			if objectNamespace != "" {
 				return getNamespaceObject(objectNamespace)
 			}
 
@@ -113,6 +119,33 @@ func Validate(payload []byte) ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(response)
+}
+
+// isNullOrAbsent returns true when the raw JSON value is missing or is the
+// JSON `null` literal.
+func isNullOrAbsent(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null"))
+}
+
+// nullIfAbsent maps a nil object to the CEL null value, so expressions such
+// as `object == null` work as they do in Kubernetes ValidatingAdmissionPolicy.
+func nullIfAbsent(object map[string]any) any {
+	if object == nil {
+		return types.NullValue
+	}
+	return object
+}
+
+// namespaceOf returns `metadata.namespace` of the given object, or an empty
+// string when it is not set.
+func namespaceOf(object map[string]any) string {
+	objectMeta, ok := object["metadata"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	namespace, _ := objectMeta["namespace"].(string)
+	return namespace
 }
 
 func evalVariables(compiler *cel.Compiler, vars map[string]any, variables []settings.Variable) error {
