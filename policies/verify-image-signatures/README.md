@@ -3,7 +3,7 @@
 
 # Kubewarden policy verify-image-signatures
 
-> [!IMPORTANT]  
+> [!IMPORTANT]
 > Due to the [Cosign v3 migration](https://blog.sigstore.dev/cosign-3-0-available/), this policy only
 > verifies signatures performed with Cosign v2 if run with Kubewarden up to version `1.30` inclusive.
 >
@@ -56,7 +56,7 @@ spec:
           repo: "app-example"
 ```
 
-See the [Secure Supply Chain docs in Kubewarden](https://docs.kubewarden.io/distributing-policies/secure-supply-chain) for more info.
+See the [Secure Supply Chain docs in Kubewarden](https://docs.kubewarden.io/admission-controller/latest/en/howtos/security-hardening/secure-supply-chain.html) for more info.
 
 ## Settings
 
