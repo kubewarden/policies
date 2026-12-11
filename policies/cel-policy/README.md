@@ -37,6 +37,12 @@ It is required that the message expression is a string, otherwise the policy wil
 
 For more information about variables and validation expressions, please refer to the [ValidatingAdmissionPolicy Kubernetes resource](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/).
 
+#### Behavior change in 1.7.0
+
+If a request has no previous resource, `oldObject` is now `null`. This is the value that Kubernetes ValidatingAdmissionPolicy uses on `CREATE` requests. Earlier versions of this policy used an empty map instead.
+
+If an expression uses `oldObject.size() == 0` to check for a missing resource, use `oldObject == null` instead. To accept both a missing resource and an empty map, use `oldObject == null || oldObject.size() == 0`.
+
 #### Parameters
 
 This policy can read parameters from other cluster resources to separate
