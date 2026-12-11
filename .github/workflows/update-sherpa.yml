@@ -1,0 +1,38 @@
+name: Update Sherpa CI fix
+
+# Renovate cannot bump moio/hammock: it would change the pins in ci.yaml but
+# not sherpa-sha256. This workflow bumps the release and the checksum
+# together with updatecli.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1" # 4:00 on Monday
+
+permissions: {}
+
+jobs:
+  update-sherpa:
+    name: Update Sherpa CI fix
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install updatecli
+        uses: updatecli/updatecli-action@61b386bb42dc7da99f679617a8139e0f167172df # v3.13.0
+
+      # The pull request changes .github/workflows/ci.yaml. A token of a GitHub
+      # App without the workflows permission cannot push that change, and the
+      # App of the Sherpa CI fix must not have that permission.
+      - name: Open PR with updatecli
+        env:
+          UPDATECLI_GITHUB_OWNER: ${{ github.repository_owner }}
+          UPDATECLI_GITHUB_REPO: ${{ github.event.repository.name }}
+          UPDATECLI_GITHUB_TOKEN: ${{ secrets.WORKFLOW_PAT }} # zizmor: ignore[secrets-outside-env]
+        run: |-
+          updatecli apply --config updatecli/updatecli.d/update-sherpa.yaml \
+            --values updatecli/values-sherpa.yaml
