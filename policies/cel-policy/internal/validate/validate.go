@@ -61,8 +61,7 @@ func Validate(payload []byte) ([]byte, error) {
 		}
 	}
 
-	// `oldObject` keeps its historical behavior: an empty map when absent.
-	oldObject := map[string]any{}
+	var oldObject map[string]any
 	if !isNullOrAbsent(request.OldObject) {
 		err = json.Unmarshal(request.OldObject, &oldObject)
 		if err != nil {
@@ -77,7 +76,7 @@ func Validate(payload []byte) ([]byte, error) {
 
 	vars := map[string]any{
 		"object":    nullIfAbsent(object),
-		"oldObject": oldObject,
+		"oldObject": nullIfAbsent(oldObject),
 		"request":   requestMap,
 		"namespaceObject": func() ref.Val {
 			// lazy load namespaceObject

@@ -265,12 +265,11 @@ func TestValidateRequestsWithoutObject(t *testing.T) {
 		namespace  string
 		username   string
 		expression string
-		// omitObject removes `object` from the request, as the policy
-		// server does on DELETE. Otherwise `object` is sent as is, and a nil
-		// value is serialized as JSON `null`.
-		omitObject bool
-		object     json.RawMessage
-		oldObject  json.RawMessage
+		// The policy server omits fields without values from admission requests.
+		omitObject    bool
+		omitOldObject bool
+		object        json.RawMessage
+		oldObject     json.RawMessage
 		// namespaceLookup is the Namespace expected to be fetched from the
 		// cluster to populate `namespaceObject`, if any.
 		namespaceLookup            string
@@ -368,13 +367,42 @@ func TestValidateRequestsWithoutObject(t *testing.T) {
 			expectedValidationResponse: accepted,
 		},
 		{
-			// Not Kubernetes compatible (where oldObject is null), kept for
-			// backwards compatibility.
-			name:                       "CREATE, oldObject absent is an empty map",
+			name:                       "CREATE, oldObject absent is null",
 			operation:                  "CREATE",
 			kind:                       podKind,
 			namespace:                  "team-a",
-			expression:                 "object.metadata.name == 'pod-name' && oldObject != null && oldObject.size() == 0",
+			expression:                 "object.metadata.name == 'pod-name' && oldObject == null",
+			omitOldObject:              true,
+			object:                     podJSON("team-a"),
+			expectedValidationResponse: accepted,
+		},
+		{
+			name:                       "CREATE, oldObject JSON null is CEL null",
+			operation:                  "CREATE",
+			kind:                       podKind,
+			namespace:                  "team-a",
+			expression:                 "object.metadata.name == 'pod-name' && oldObject == null",
+			oldObject:                  json.RawMessage("null"),
+			object:                     podJSON("team-a"),
+			expectedValidationResponse: accepted,
+		},
+		{
+			name:                       "CREATE, empty oldObject remains an empty map",
+			operation:                  "CREATE",
+			kind:                       podKind,
+			namespace:                  "team-a",
+			expression:                 "oldObject != null && oldObject.size() == 0",
+			oldObject:                  json.RawMessage("{}"),
+			object:                     podJSON("team-a"),
+			expectedValidationResponse: accepted,
+		},
+		{
+			name:                       "UPDATE, oldObject is available",
+			operation:                  "UPDATE",
+			kind:                       podKind,
+			namespace:                  "team-a",
+			expression:                 "oldObject.metadata.name == 'pod-name'",
+			oldObject:                  podJSON("team-a"),
 			object:                     podJSON("team-a"),
 			expectedValidationResponse: accepted,
 		},
@@ -429,7 +457,10 @@ func TestValidateRequestsWithoutObject(t *testing.T) {
 			require.NoError(t, err)
 
 			if test.omitObject {
-				payload = removeRequestObject(t, payload)
+				payload = removeRequestField(t, payload, "object")
+			}
+			if test.omitOldObject {
+				payload = removeRequestField(t, payload, "oldObject")
 			}
 
 			response, err := Validate(payload)
@@ -443,14 +474,14 @@ func TestValidateRequestsWithoutObject(t *testing.T) {
 	}
 }
 
-func removeRequestObject(t *testing.T, payload []byte) []byte {
+func removeRequestField(t *testing.T, payload []byte, field string) []byte {
 	t.Helper()
 
 	raw := map[string]map[string]json.RawMessage{}
 	require.NoError(t, json.Unmarshal(payload, &raw))
-	_, found := raw["request"]["object"]
+	_, found := raw["request"][field]
 	require.True(t, found)
-	delete(raw["request"], "object")
+	delete(raw["request"], field)
 
 	result, err := json.Marshal(raw)
 	require.NoError(t, err)

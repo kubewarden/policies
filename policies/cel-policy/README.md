@@ -19,8 +19,7 @@ The policy provides the following variables:
 
 - `request`: the admission request
 - `object`: the Kubernetes resource being validated, `null` for `DELETE` requests
-- `oldObject`: the existing Kubernetes resource, only populated for `UPDATE` and `DELETE` requests.
-  Unlike Kubernetes, where it is `null`, it is an empty map for other operations (e.g. `CREATE`)
+- `oldObject`: the previous resource on `UPDATE` and `DELETE` requests. It is `null` for other operations, as in Kubernetes ValidatingAdmissionPolicy.
 - `namespaceObject`: the namespace of the resource being validated, `null` for cluster scoped resources
 - `params`: the parameters found when `paramKind` and `paramRef` is defined.
 
