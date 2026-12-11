@@ -74,6 +74,11 @@
       "groupSlug": "ci-tools",
       "semanticCommits": "enabled",
       "semanticCommitType": "build"
+    },
+    {
+      "description": "do not bump moio/hammock: Renovate cannot update the sherpa-sha256 checksums next to the pins in ci.yaml; .github/workflows/update-sherpa.yml bumps the release and the checksum together with updatecli",
+      "matchPackageNames": ["moio/hammock"],
+      "enabled": false
     }
   ],
   "rebaseWhen": "behind-base-branch",

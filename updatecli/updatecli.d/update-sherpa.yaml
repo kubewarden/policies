@@ -1,0 +1,123 @@
+# This Updatecli manifest bumps Sherpa, the CI fix of moio/hammock, in
+# .github/workflows/ci.yaml. The workflow pins three parts of Sherpa to a
+# commit and passes the release tag and the SHA-256 of
+# sherpa_linux_amd64.tar.gz to each of them. All of these values must name
+# the same release, so this pipeline changes them together in one pull
+# request. Renovate does not bump moio/hammock, see renovate.json.
+name: Update Sherpa CI fix
+pipelineid: "update_sherpa"
+
+sources:
+  release:
+    name: Get the latest stable release of moio/hammock
+    kind: githubrelease
+    spec:
+      owner: moio
+      repository: hammock
+      token: "{{ requiredEnv .github.token }}"
+      typefilter:
+        release: true
+        draft: false
+        prerelease: false
+      versionfilter:
+        kind: semver
+
+  commit:
+    name: Get the commit of the release tag
+    kind: shell
+    dependson:
+      - release
+    spec:
+      command: >-
+        git ls-remote https://github.com/moio/hammock
+        'refs/tags/{{ source "release" }}^{}' | cut -f1
+
+  checksum:
+    name: Get the SHA-256 of sherpa_linux_amd64.tar.gz
+    kind: shell
+    dependson:
+      - release
+    spec:
+      command: >-
+        curl -sSfL https://github.com/moio/hammock/releases/download/{{ source "release" }}/checksums.txt
+        | awk '$2 == "sherpa_linux_amd64.tar.gz" { print $1 }'
+
+conditions:
+  commitIsSHA:
+    name: Check that the commit is a full SHA
+    kind: shell
+    disablesourceinput: true
+    spec:
+      command: 'echo "{{ source "commit" }}" | grep -qE "^[0-9a-f]{40}$"'
+  checksumIsSHA256:
+    name: Check that the checksum is a SHA-256
+    kind: shell
+    disablesourceinput: true
+    spec:
+      command: 'echo "{{ source "checksum" }}" | grep -qE "^[0-9a-f]{64}$"'
+
+targets:
+  uses:
+    name: Pin the uses lines of moio/hammock
+    kind: file
+    scmid: policy-repo
+    disablesourceinput: true
+    spec:
+      file: .github/workflows/ci.yaml
+      matchpattern: 'moio/hammock/([^@\s]+)@[0-9a-f]{40} # v\S+'
+      replacepattern: 'moio/hammock/${1}@{{ source "commit" }} # {{ source "release" }}'
+
+  version:
+    name: Set sherpa-version
+    kind: file
+    scmid: policy-repo
+    disablesourceinput: true
+    spec:
+      file: .github/workflows/ci.yaml
+      matchpattern: 'sherpa-version: v\S+'
+      replacepattern: 'sherpa-version: {{ source "release" }}'
+
+  checksum:
+    name: Set sherpa-sha256
+    kind: file
+    scmid: policy-repo
+    disablesourceinput: true
+    spec:
+      file: .github/workflows/ci.yaml
+      matchpattern: 'sherpa-sha256: [0-9a-f]{64}'
+      replacepattern: 'sherpa-sha256: {{ source "checksum" }}'
+
+actions:
+  openUpdatePR:
+    title: 'build(deps): update Sherpa CI fix to {{ source "release" }}'
+    kind: github/pullrequest
+    scmid: policy-repo
+    spec:
+      description: |
+        Updates the pins, `sherpa-version` and `sherpa-sha256` of the Sherpa CI fix
+        in `.github/workflows/ci.yaml` to [moio/hammock {{ source "release" }}](https://github.com/moio/hammock/releases/tag/{{ source "release" }}).
+
+        The checksum comes from `checksums.txt` of the release. Check the release
+        notes for changes to the inputs or to `.github/sherpa/ci-fix.json`.
+      labels:
+        - "area/dependencies"
+        - "area/ci"
+
+scms:
+  policy-repo:
+    kind: github
+    spec:
+      user: "{{ .github.git_author }}"
+      email: "{{ .github.git_email }}"
+      owner: "{{ requiredEnv .github.owner }}"
+      repository: "{{ requiredEnv .github.repo }}"
+      token: "{{ requiredEnv .github.token }}"
+      username: "{{ requiredEnv .github.owner }}"
+      branch: "{{ .github.branch }}"
+      commitusingapi: true # enable cryptographically signed commits
+      commitmessage:
+        type: "build"
+        scope: "deps"
+        title: 'update Sherpa CI fix to {{ source "release" }}'
+        hidecredit: true
+        footers: "Signed-off-by: {{ .github.git_author }} <{{ .github.git_email }}>"

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "checkout": {
+    "writable": ["policies"],
+    "protected": [
+      { "glob": "**/go.mod", "reason": "dependencies are maintained by Renovate; propose the change in a comment instead" },
+      { "glob": "**/go.sum", "reason": "the checksums follow go.mod; they must not change on their own" },
+      { "glob": "**/Cargo.toml", "reason": "dependencies are maintained by Renovate; propose the change in a comment instead" },
+      { "glob": "**/Cargo.lock", "reason": "the lock file follows Cargo.toml; it must not change on its own" },
+      { "glob": "**/Makefile", "reason": "the build files are maintained by people; propose the change in a comment instead" },
+      { "glob": "**/Makefile.*", "reason": "the shared build files are maintained by people; propose the change in a comment instead" },
+      { "glob": "**/*.mk", "reason": "the make includes are maintained by people; propose the change in a comment instead" },
+      { "glob": "**/.golangci.yml", "reason": "the linter configuration is maintained by people; fix the code instead of disabling a linter" },
+      { "glob": "**/metadata.yml", "reason": "the policy metadata and version are maintained by people; propose the change in a comment instead" }
+    ]
+  },
+  "sandbox": {
+    "groups": ["go_runtime", "go_runtime_linux", "rust_runtime"],
+    "read": ["/usr/include", "/usr/libexec", "/usr/local/lib/tinygo", "/opt/hostedtoolcache", "$HOME/.kwctl", "$HOME/.binaryen", "$HOME/.opa"],
+    "caches": ["$HOME/.cargo/registry", "$HOME/.cargo/git", "$HOME/go/pkg", "$HOME/.cache/wasmtime", "$HOME/.cache/golangci-lint"],
+    "created": ["$HOME/.cache/go-build", "$HOME/.cache/tinygo"],
+    "env": ["GOROOT", "GOPATH", "GOFLAGS", "GOTOOLCHAIN", "CARGO_HOME", "RUSTUP_HOME"],
+    "domains": ["proxy.golang.org", "sum.golang.org", "storage.googleapis.com", "index.crates.io", "static.crates.io", "crates.io", "static.rust-lang.org"]
+  },
+  "pullRequest": {
+    "label": "kind/automation",
+    "titlePrefix": "fix(deps):",
+    "signoff": true,
+    "author": { "name": "Kubewarden bot", "email": "cncf-kubewarden-maintainers@lists.cncf.io" }
+  }
+}

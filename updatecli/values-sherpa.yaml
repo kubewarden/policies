@@ -1,0 +1,10 @@
+---
+# Values of updatecli/updatecli.d/update-sherpa.yaml. The owner, the repo and
+# the token are names of environment variables.
+github:
+  branch: "main"
+  git_author: "Kubewarden bot"
+  git_email: "cncf-kubewarden-maintainers@lists.cncf.io"
+  owner: "UPDATECLI_GITHUB_OWNER"
+  repo: "UPDATECLI_GITHUB_REPO"
+  token: "UPDATECLI_GITHUB_TOKEN"
