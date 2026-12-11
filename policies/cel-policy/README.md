@@ -18,10 +18,15 @@ Both `validations` and `variables` fields are supported.
 The policy provides the following variables:
 
 - `request`: the admission request
-- `object`: the Kubernetes resource being validated
-- `oldObject`: the Kubernetes resource before the update, nil if the request is not an update
-- `namespaceObject`: the namespace of the resource being validated
+- `object`: the Kubernetes resource being validated, `null` for `DELETE` requests
+- `oldObject`: the previous resource on `UPDATE` and `DELETE` requests. It is `null` for other operations, as in Kubernetes ValidatingAdmissionPolicy.
+- `namespaceObject`: the namespace of the resource being validated, `null` for cluster scoped resources
 - `params`: the parameters found when `paramKind` and `paramRef` is defined.
+
+When the policy targets `DELETE` operations, keep in mind that `object` is `null`:
+expressions accessing its fields fail to evaluate and the request is rejected.
+Guard them, for example with `request.operation == 'DELETE' || object.spec.replicas <= 5`,
+or use `oldObject` to inspect the resource being deleted.
 
 The policy will be evaluated as `allowed` if all the CEL expressions are evaluated as `true`.
 It is required that the validations expression is a boolean, otherwise the policy will not pass the settings validation phase.
@@ -31,6 +36,12 @@ The `messageExpression` will be evaluated as a CEL expression, and the result wi
 It is required that the message expression is a string, otherwise the policy will not pass the settings validation phase.
 
 For more information about variables and validation expressions, please refer to the [ValidatingAdmissionPolicy Kubernetes resource](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/).
+
+#### Behavior change in 1.7.0
+
+If a request has no previous resource, `oldObject` is now `null`. This is the value that Kubernetes ValidatingAdmissionPolicy uses on `CREATE` requests. Earlier versions of this policy used an empty map instead.
+
+If an expression uses `oldObject.size() == 0` to check for a missing resource, use `oldObject == null` instead. To accept both a missing resource and an empty map, use `oldObject == null || oldObject.size() == 0`.
 
 #### Parameters
 
