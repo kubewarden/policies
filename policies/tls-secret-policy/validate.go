@@ -124,9 +124,9 @@ func parseLeafCertificate(data []byte) (*x509.Certificate, error) {
 }
 
 // checkLeafCertificate returns the violations of the settings found in the
-// leaf certificate: its key algorithm and its signature algorithm are checked
-// against the allowlists. All the violations are returned, not only the first
-// one.
+// leaf certificate: its key algorithm, and its signature algorithm when the
+// setting is present, are checked against the allowlists. All the violations
+// are returned, not only the first one.
 func checkLeafCertificate(settings Settings, leaf *x509.Certificate) []string {
 	var violations []string
 
@@ -141,6 +141,10 @@ func checkLeafCertificate(settings Settings, leaf *x509.Certificate) []string {
 			violations = append(violations, fmt.Sprintf("RSA key size is %d bits, the minimum is %d bits",
 				publicKey.N.BitLen(), settings.MinimumRsaKeySize))
 		}
+	}
+
+	if !settings.checksSignature() {
+		return violations
 	}
 
 	signature := signatureAlgorithm(leaf)

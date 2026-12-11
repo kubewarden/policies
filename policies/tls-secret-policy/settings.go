@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -22,9 +23,17 @@ const (
 
 // Settings defines the settings of the policy.
 type Settings struct {
-	AllowedKeyAlgorithms       []string `json:"allowedKeyAlgorithms"`
-	MinimumRsaKeySize          int      `json:"minimumRsaKeySize"`
-	AllowedSignatureAlgorithms []string `json:"allowedSignatureAlgorithms"`
+	AllowedKeyAlgorithms []string `json:"allowedKeyAlgorithms"`
+	MinimumRsaKeySize    int      `json:"minimumRsaKeySize"`
+	// AllowedSignatureAlgorithms is optional: when it is missing (nil), the
+	// signature algorithm of the certificate is not checked.
+	AllowedSignatureAlgorithms []string `json:"allowedSignatureAlgorithms,omitempty"`
+}
+
+// checksSignature reports whether the signature algorithm of the certificate
+// must be checked.
+func (s *Settings) checksSignature() bool {
+	return s.AllowedSignatureAlgorithms != nil
 }
 
 // knownKeyAlgorithms lists the public key algorithms that can be allowed.
@@ -89,10 +98,17 @@ func (s *Settings) Validate() error {
 		return err
 	}
 
-	err = validateAlgorithmList(
-		"allowedSignatureAlgorithms", s.AllowedSignatureAlgorithms, knownSignatureAlgorithms())
-	if err != nil {
-		return err
+	if s.checksSignature() {
+		if len(s.AllowedSignatureAlgorithms) == 0 {
+			return errors.New("allowedSignatureAlgorithms must contain at least one algorithm, " +
+				"remove the setting to disable the check of the signature algorithm")
+		}
+
+		err = validateAlgorithmList(
+			"allowedSignatureAlgorithms", s.AllowedSignatureAlgorithms, knownSignatureAlgorithms())
+		if err != nil {
+			return err
+		}
 	}
 
 	if s.MinimumRsaKeySize < 0 {

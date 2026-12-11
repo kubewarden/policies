@@ -71,11 +71,27 @@ func TestValidateSettings(t *testing.T) {
 			messageContains: "allowedKeyAlgorithms must contain at least one algorithm",
 		},
 		{
-			name: "missing signature algorithms",
+			name: "missing signature algorithms disable the signature check",
 			settings: `{
 				"allowedKeyAlgorithms": ["ecdsa-p384"]
 			}`,
-			messageContains: "allowedSignatureAlgorithms must contain at least one algorithm",
+			valid: true,
+		},
+		{
+			name: "null signature algorithms disable the signature check",
+			settings: `{
+				"allowedKeyAlgorithms": ["ecdsa-p384"],
+				"allowedSignatureAlgorithms": null
+			}`,
+			valid: true,
+		},
+		{
+			name: "empty signature algorithms",
+			settings: `{
+				"allowedKeyAlgorithms": ["ecdsa-p384"],
+				"allowedSignatureAlgorithms": []
+			}`,
+			messageContains: "remove the setting to disable the check of the signature algorithm",
 		},
 		{
 			name: "unknown key algorithm",

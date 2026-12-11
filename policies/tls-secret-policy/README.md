@@ -30,14 +30,16 @@ A TLS Secret is rejected when:
   `allowedKeyAlgorithms`;
 - the key is an RSA key smaller than `minimumRsaKeySize`;
 - the algorithm used to sign the leaf certificate is not in
-  `allowedSignatureAlgorithms`.
+  `allowedSignatureAlgorithms`, when that setting is present.
 
 The key and the signature algorithms are independent: for example, a certificate
-with an RSA key can be signed by an issuer that uses ECDSA. The policy reports
-all the violations at once. Algorithms that the policy cannot identify, for
-example X25519 keys or post-quantum algorithms other than ML-DSA, are always
-rejected, and the message shows their OID. DSA keys and signatures, and MD2 and
-MD5 signatures, are always rejected too.
+with an RSA key can be signed by an issuer that uses ECDSA.
+
+The policy reports all the violations at once. Algorithms that the policy
+cannot identify, for example X25519 keys or post-quantum algorithms other than
+ML-DSA, are always rejected, and the message shows their OID. DSA keys and
+signatures, and MD2 and MD5 signatures, are always rejected too. For
+signatures, this applies only when `allowedSignatureAlgorithms` is set.
 
 Rejection messages never contain Secret data. Examples:
 
@@ -57,11 +59,16 @@ post-quantum secure.
 The policy has no built-in defaults: the allowlists must be set explicitly.
 Algorithms that are not in an allowlist are not allowed.
 
+`allowedSignatureAlgorithms` is optional, because the signature algorithm is
+chosen by the certificate authority. When the setting is missing, the signature
+algorithm is not checked at all. An empty list is not accepted: remove the
+setting to disable the check.
+
 | Setting                      | Description                                                              |
 | ---------------------------- | ------------------------------------------------------------------------ |
 | `allowedKeyAlgorithms`       | Required. Public key algorithms allowed in the leaf certificate.         |
 | `minimumRsaKeySize`          | Minimum size in bits of RSA keys. Required when `rsa` is allowed.        |
-| `allowedSignatureAlgorithms` | Required. Signature algorithms allowed for the leaf certificate.         |
+| `allowedSignatureAlgorithms` | Optional. Signature algorithms allowed for the leaf certificate.         |
 
 Key algorithms: `rsa`, `ecdsa-p224`, `ecdsa-p256`, `ecdsa-p384`, `ecdsa-p521`,
 `ed25519`, `ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87`.

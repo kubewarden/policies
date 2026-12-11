@@ -455,6 +455,25 @@ func TestCheckLeafCertificate(t *testing.T) {
 			violations: []string{"key algorithm rsa is not allowed"},
 		},
 		{
+			name:      "signature not checked when the setting is missing",
+			subject:   ecdsaKey(t, elliptic.P256()),
+			issuer:    rsa2048Key(),
+			signature: x509.SHA1WithRSA,
+			settings: Settings{
+				AllowedKeyAlgorithms: []string{"ecdsa-p256"},
+			},
+		},
+		{
+			name:      "key still checked when the signature is not",
+			subject:   ecdsaKey(t, elliptic.P256()),
+			issuer:    ecdsaKey(t, elliptic.P256()),
+			signature: x509.ECDSAWithSHA256,
+			settings: Settings{
+				AllowedKeyAlgorithms: []string{"ecdsa-p384"},
+			},
+			violations: []string{"key algorithm ecdsa-p256 is not allowed"},
+		},
+		{
 			name:      "key signed by a different type of issuer",
 			subject:   rsa3072Key(),
 			issuer:    ecdsaKey(t, elliptic.P384()),
@@ -494,6 +513,15 @@ func TestCheckLeafCertificateRejectsUnknownAndDSA(t *testing.T) {
 
 	if violations != expected {
 		t.Errorf("expected %q, got %q", expected, violations)
+	}
+
+	settings.AllowedSignatureAlgorithms = nil
+
+	violations = strings.Join(checkLeafCertificate(settings, certificate), "; ")
+	expected = "key algorithm dsa is not allowed"
+
+	if violations != expected {
+		t.Errorf("without the signature check, expected %q, got %q", expected, violations)
 	}
 }
 

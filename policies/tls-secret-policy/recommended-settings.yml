@@ -14,6 +14,10 @@ allowedKeyAlgorithms:
 
 minimumRsaKeySize: 4096
 
+# allowedSignatureAlgorithms is optional. The signature algorithm is chosen by
+# the certificate authority that issued the certificate, not by the owner of
+# the Secret. Remove this setting to disable the check of the signature
+# algorithm.
 allowedSignatureAlgorithms:
   - rsa-pkcs1-sha256
   - rsa-pkcs1-sha384

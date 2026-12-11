@@ -48,6 +48,19 @@
   [ $(expr "$output" : '.*tls.crt: signature algorithm ecdsa-sha384 is not allowed.*') -ne 0 ]
 }
 
+@test "check only the key algorithm when allowedSignatureAlgorithms is missing" {
+  run kwctl run annotated-policy.wasm \
+    -r test_data/secret-tls-valid.json \
+    --settings-path test_data/settings-keys-only.yml
+
+  echo "output = ${output}"
+
+  [ "$status" -eq 0 ]
+  [ $(expr "$output" : '.*"allowed":false.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: key algorithm ecdsa-p384 is not allowed.*') -ne 0 ]
+  [ $(expr "$output" : '.*signature algorithm.*') -eq 0 ]
+}
+
 @test "reject a TLS Secret with an RSA key smaller than the minimum" {
   run kwctl run annotated-policy.wasm \
     -r test_data/secret-tls-rsa2048.json \
