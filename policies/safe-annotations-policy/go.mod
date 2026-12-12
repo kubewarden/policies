@@ -2,7 +2,7 @@ module github.com/kubewarden/safe-annotations-policy
 
 go 1.26
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/deckarep/golang-set/v2 v2.8.0
