@@ -1,6 +1,6 @@
 [package]
 name = "psp-allowed-fsgroups"
-version = "1.0.15"
+version = "1.0.16"
 authors = ["Rafael Fernández López <ereslibre@ereslibre.es>"]
 edition = "2024"
 
