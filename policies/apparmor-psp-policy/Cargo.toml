@@ -1,6 +1,6 @@
 [package]
 name = "apparmor-psp"
-version = "1.0.17"
+version = "1.0.18"
 authors = ["Flavio Castelli <fcastelli@suse.com>"]
 edition = "2024"
 
