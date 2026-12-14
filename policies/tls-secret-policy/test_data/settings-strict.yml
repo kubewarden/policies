@@ -1,0 +1,4 @@
+allowedKeyAlgorithms:
+  - ecdsa-p521
+allowedSignatureAlgorithms:
+  - ecdsa-sha512

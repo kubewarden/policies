@@ -1,0 +1,4 @@
+allowedKeyAlgorithms:
+  - rsa
+allowedSignatureAlgorithms:
+  - rsa-pkcs1-sha256
