@@ -41,12 +41,13 @@ ML-DSA, are always rejected, and the message shows their OID. DSA keys and
 signatures, and MD2 and MD5 signatures, are always rejected too. For
 signatures, this applies only when `allowedSignatureAlgorithms` is set.
 
-Rejection messages never contain Secret data. Examples:
+When an algorithm is not allowed, the message lists the allowed ones, in the
+order of the settings. Rejection messages never contain Secret data. Examples:
 
 ```text
-tls.crt: key algorithm ecdsa-p256 is not allowed; tls.crt: signature algorithm ecdsa-sha256 is not allowed
-tls.crt: RSA key size is 2048 bits, the minimum is 3072 bits
-tls.crt: key algorithm unknown (OID 1.3.101.110) is not allowed
+tls.crt: key algorithm ecdsa-p256 is not allowed, allowed key algorithms are: rsa (at least 4096 bits), ecdsa-p384; tls.crt: signature algorithm ecdsa-sha256 is not allowed, allowed signature algorithms are: ecdsa-sha384
+tls.crt: RSA key size is 2048 bits, the minimum is 4096 bits
+tls.crt: key algorithm unknown (OID 1.3.101.110) is not allowed, allowed key algorithms are: ecdsa-p384, ecdsa-p521
 ```
 
 The policy does not check the trust chain, the expiration or revocation of the

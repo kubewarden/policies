@@ -44,8 +44,8 @@
 
   [ "$status" -eq 0 ]
   [ $(expr "$output" : '.*"allowed":false.*') -ne 0 ]
-  [ $(expr "$output" : '.*tls.crt: key algorithm ecdsa-p384 is not allowed.*') -ne 0 ]
-  [ $(expr "$output" : '.*tls.crt: signature algorithm ecdsa-sha384 is not allowed.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: key algorithm ecdsa-p384 is not allowed, allowed key algorithms are: ecdsa-p521.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: signature algorithm ecdsa-sha384 is not allowed, allowed signature algorithms are: ecdsa-sha512.*') -ne 0 ]
 }
 
 @test "check only the key algorithm when allowedSignatureAlgorithms is missing" {

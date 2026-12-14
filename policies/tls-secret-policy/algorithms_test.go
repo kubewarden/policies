@@ -332,15 +332,14 @@ func TestUnknownAlgorithms(t *testing.T) {
 	}
 
 	settings := Settings{
-		AllowedKeyAlgorithms:       knownKeyAlgorithms(),
-		MinimumRsaKeySize:          1,
-		AllowedSignatureAlgorithms: knownSignatureAlgorithms(),
+		AllowedKeyAlgorithms:       []string{"ed25519"},
+		AllowedSignatureAlgorithms: []string{"ed25519"},
 	}
 
 	violations := checkLeafCertificate(settings, certificate)
 	wanted := []string{
-		"key algorithm " + expected + " is not allowed",
-		"signature algorithm " + expected + " is not allowed",
+		"key algorithm " + expected + " is not allowed, allowed key algorithms are: ed25519",
+		"signature algorithm " + expected + " is not allowed, allowed signature algorithms are: ed25519",
 	}
 
 	if !slices.Equal(violations, wanted) {
@@ -367,6 +366,11 @@ func TestDSACertificate(t *testing.T) {
 		t.Errorf("unexpected signature algorithm %q", got)
 	}
 }
+
+const (
+	allowedRecommendedKeys       = "allowed key algorithms are: rsa (at least 3072 bits), ecdsa-p256, ecdsa-p384"
+	allowedRecommendedSignatures = "allowed signature algorithms are: rsa-pkcs1-sha256, ecdsa-sha256, ecdsa-sha384"
+)
 
 func TestCheckLeafCertificate(t *testing.T) {
 	recommended := Settings{
@@ -396,7 +400,7 @@ func TestCheckLeafCertificate(t *testing.T) {
 			issuer:     ecdsaKey(t, elliptic.P256()),
 			signature:  x509.ECDSAWithSHA256,
 			settings:   recommended,
-			violations: []string{"key algorithm ed25519 is not allowed"},
+			violations: []string{"key algorithm ed25519 is not allowed, " + allowedRecommendedKeys},
 		},
 		{
 			name:       "signature algorithm not allowed",
@@ -404,7 +408,7 @@ func TestCheckLeafCertificate(t *testing.T) {
 			issuer:     ecdsaKey(t, elliptic.P256()),
 			signature:  x509.ECDSAWithSHA512,
 			settings:   recommended,
-			violations: []string{"signature algorithm ecdsa-sha512 is not allowed"},
+			violations: []string{"signature algorithm ecdsa-sha512 is not allowed, " + allowedRecommendedSignatures},
 		},
 		{
 			name:      "key and signature algorithms not allowed are reported together",
@@ -413,8 +417,8 @@ func TestCheckLeafCertificate(t *testing.T) {
 			signature: x509.ECDSAWithSHA512,
 			settings:  recommended,
 			violations: []string{
-				"key algorithm ecdsa-p521 is not allowed",
-				"signature algorithm ecdsa-sha512 is not allowed",
+				"key algorithm ecdsa-p521 is not allowed, " + allowedRecommendedKeys,
+				"signature algorithm ecdsa-sha512 is not allowed, " + allowedRecommendedSignatures,
 			},
 		},
 		{
@@ -440,7 +444,7 @@ func TestCheckLeafCertificate(t *testing.T) {
 			settings:  recommended,
 			violations: []string{
 				"RSA key size is 2048 bits, the minimum is 3072 bits",
-				"signature algorithm rsa-pkcs1-sha1 is not allowed",
+				"signature algorithm rsa-pkcs1-sha1 is not allowed, " + allowedRecommendedSignatures,
 			},
 		},
 		{
@@ -452,7 +456,7 @@ func TestCheckLeafCertificate(t *testing.T) {
 				AllowedKeyAlgorithms:       []string{"ecdsa-p384"},
 				AllowedSignatureAlgorithms: []string{"rsa-pkcs1-sha256"},
 			},
-			violations: []string{"key algorithm rsa is not allowed"},
+			violations: []string{"key algorithm rsa is not allowed, allowed key algorithms are: ecdsa-p384"},
 		},
 		{
 			name:      "signature not checked when the setting is missing",
@@ -471,7 +475,7 @@ func TestCheckLeafCertificate(t *testing.T) {
 			settings: Settings{
 				AllowedKeyAlgorithms: []string{"ecdsa-p384"},
 			},
-			violations: []string{"key algorithm ecdsa-p256 is not allowed"},
+			violations: []string{"key algorithm ecdsa-p256 is not allowed, allowed key algorithms are: ecdsa-p384"},
 		},
 		{
 			name:      "key signed by a different type of issuer",
@@ -503,13 +507,14 @@ func TestCheckLeafCertificateRejectsUnknownAndDSA(t *testing.T) {
 	}
 
 	settings := Settings{
-		AllowedKeyAlgorithms:       knownKeyAlgorithms(),
-		MinimumRsaKeySize:          1,
-		AllowedSignatureAlgorithms: knownSignatureAlgorithms(),
+		AllowedKeyAlgorithms:       []string{"rsa", "ecdsa-p384"},
+		MinimumRsaKeySize:          4096,
+		AllowedSignatureAlgorithms: []string{"rsa-pss-sha384", "ecdsa-sha384"},
 	}
 
 	violations := strings.Join(checkLeafCertificate(settings, certificate), "; ")
-	expected := "key algorithm dsa is not allowed; signature algorithm dsa-sha256 is not allowed"
+	expected := "key algorithm dsa is not allowed, allowed key algorithms are: rsa (at least 4096 bits), ecdsa-p384; " +
+		"signature algorithm dsa-sha256 is not allowed, allowed signature algorithms are: rsa-pss-sha384, ecdsa-sha384"
 
 	if violations != expected {
 		t.Errorf("expected %q, got %q", expected, violations)
@@ -518,7 +523,7 @@ func TestCheckLeafCertificateRejectsUnknownAndDSA(t *testing.T) {
 	settings.AllowedSignatureAlgorithms = nil
 
 	violations = strings.Join(checkLeafCertificate(settings, certificate), "; ")
-	expected = "key algorithm dsa is not allowed"
+	expected = "key algorithm dsa is not allowed, allowed key algorithms are: rsa (at least 4096 bits), ecdsa-p384"
 
 	if violations != expected {
 		t.Errorf("without the signature check, expected %q, got %q", expected, violations)
@@ -536,9 +541,19 @@ func TestValidateRejectsDisallowedAlgorithms(t *testing.T) {
 		t.Fatal("expected the request to be rejected")
 	}
 
-	expected := "tls.crt: key algorithm ecdsa-p256 is not allowed; " +
-		"tls.crt: signature algorithm ecdsa-sha256 is not allowed"
+	expected := "tls.crt: key algorithm ecdsa-p256 is not allowed, allowed key algorithms are: ecdsa-p384; " +
+		"tls.crt: signature algorithm ecdsa-sha256 is not allowed, allowed signature algorithms are: ecdsa-sha384"
 	if response.Message == nil || *response.Message != expected {
-		t.Errorf("expected message %q, got %v", expected, response.Message)
+		t.Errorf("expected message %q, got %q", expected, deref(response.Message))
 	}
+}
+
+// deref returns the value of the given string pointer, or "<nil>" if the pointer is nil.
+// It is used to simplify the comparison of response messages in tests.
+func deref(message *string) string {
+	if message == nil {
+		return "<nil>"
+	}
+
+	return *message
 }

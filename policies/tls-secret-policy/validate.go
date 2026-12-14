@@ -134,7 +134,8 @@ func checkLeafCertificate(settings Settings, leaf *x509.Certificate) []string {
 
 	switch {
 	case !slices.Contains(settings.AllowedKeyAlgorithms, key):
-		violations = append(violations, fmt.Sprintf("key algorithm %s is not allowed", key))
+		violations = append(violations, fmt.Sprintf("key algorithm %s is not allowed, allowed key algorithms are: %s",
+			key, allowedKeyAlgorithmsDescription(settings)))
 	case key == keyAlgorithmRSA:
 		publicKey, ok := leaf.PublicKey.(*rsa.PublicKey)
 		if ok && publicKey.N.BitLen() < settings.MinimumRsaKeySize {
@@ -149,8 +150,26 @@ func checkLeafCertificate(settings Settings, leaf *x509.Certificate) []string {
 
 	signature := signatureAlgorithm(leaf)
 	if !slices.Contains(settings.AllowedSignatureAlgorithms, signature) {
-		violations = append(violations, fmt.Sprintf("signature algorithm %s is not allowed", signature))
+		violations = append(violations, fmt.Sprintf(
+			"signature algorithm %s is not allowed, allowed signature algorithms are: %s",
+			signature, strings.Join(settings.AllowedSignatureAlgorithms, ", ")))
 	}
 
 	return violations
+}
+
+// allowedKeyAlgorithmsDescription lists the allowed key algorithms, in the
+// order of the settings. RSA is shown with its minimum size.
+func allowedKeyAlgorithmsDescription(settings Settings) string {
+	descriptions := make([]string, 0, len(settings.AllowedKeyAlgorithms))
+
+	for _, algorithm := range settings.AllowedKeyAlgorithms {
+		if algorithm == keyAlgorithmRSA {
+			algorithm = fmt.Sprintf("%s (at least %d bits)", keyAlgorithmRSA, settings.MinimumRsaKeySize)
+		}
+
+		descriptions = append(descriptions, algorithm)
+	}
+
+	return strings.Join(descriptions, ", ")
 }
