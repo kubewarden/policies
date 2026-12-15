@@ -417,8 +417,18 @@ jobs:
           git config user.name "Update artifacthub branch"
           git config user.email github-actions@github.com
 
+          # Earlier steps, for example yq -i in "Set the policy OCI URL", can change
+          # tracked files. Those changes stop the branch switch. This step does not
+          # need them, because artifacthub-pkg.yml is already in runner.temp.
+          git reset --hard HEAD
           git checkout -b main --track origin/main
-          git checkout -b artifacthub --track origin/artifacthub || git checkout --orphan artifacthub
+          if git rev-parse --verify --quiet origin/artifacthub >/dev/null; then
+            has_remote_branch=true
+            git checkout -b artifacthub --track origin/artifacthub
+          else
+            has_remote_branch=false
+            git checkout --orphan artifacthub
+          fi
           git reset HEAD -- .
           # we need to replicate the policy-working-dir structure,
           # see https://artifacthub.io/docs/topics/repositories/kubewarden-policies
@@ -444,15 +454,20 @@ jobs:
           # The ArtifactHub branch is updated by many release runs. The job
           # concurrency group serializes normal releases; keep the rebase retry
           # for any out-of-band branch update that lands while this job runs.
+          pushed=false
           for i in {1..5}; do
-            git pull --rebase origin artifacthub
-            if git push origin artifacthub; then
+            if { [ "$has_remote_branch" != true ] || git pull --rebase origin artifacthub; } && git push origin artifacthub; then
+              pushed=true
               break
-            else
-              echo "Push failed, retrying in 5s..."
-              sleep 5
             fi
-          done || { echo "Failed to push to artifacthub branch after 5 retries"; exit 1; }
+            git rebase --abort || true
+            echo "Push failed (try $i of 5)."
+            [ "$i" -lt 5 ] && sleep 5
+          done
+          if [ "$pushed" != true ]; then
+            echo "::error title=Push failed::The job could not push to the artifacthub branch after 5 tries. Read the git output above."
+            exit 1
+          fi
 
   release-catalog:
     if: |
