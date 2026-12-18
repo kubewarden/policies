@@ -1,0 +1,43 @@
+questions:
+- default: null
+  description: >-
+    This policy validates that all containers have livenessProbe and
+    readinessProbe defined.
+  group: Settings
+  label: Description
+  required: false
+  hide_input: true
+  type: string
+  variable: description
+- default: {}
+  description: Settings for the containers' liveness probe
+  group: Settings
+  label: Liveness probe
+  hide_input: true
+  type: map[
+  variable: liveness
+  subquestions:
+    - default: true
+      group: Settings
+      label: Enforce liveness probe
+      title: Enforce liveness probe
+      tooltip: >-
+        Reject containers that do not define a livenessProbe.
+      type: boolean
+      variable: liveness.enforce
+- default: {}
+  description: Settings for the containers' readiness probe
+  group: Settings
+  label: Readiness probe
+  hide_input: true
+  type: map[
+  variable: readiness
+  subquestions:
+    - default: true
+      group: Settings
+      label: Enforce readiness probe
+      title: Enforce readiness probe
+      tooltip: >-
+        Reject containers that do not define a readinessProbe.
+      type: boolean
+      variable: readiness.enforce
