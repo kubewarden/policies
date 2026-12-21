@@ -124,7 +124,7 @@ jobs:
       # based on the PRs merged since the last release.
       - name: Create draft release and calculate version
         id: create-release
-        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
         with:
           config-name: "release-drafter-${{ steps.policy-info.outputs.policy-basename }}.yml"
           version: ${{ inputs.policy-version }}
