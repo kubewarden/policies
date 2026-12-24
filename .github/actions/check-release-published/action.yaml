@@ -1,0 +1,66 @@
+name: "Check if the release is published"
+description: |
+  Tells if the GitHub release of a tag is published. The action asks for the
+  published release of the tag. A draft release does not count, so the answer
+  is "not published". If GitHub returns an error other than HTTP 404, the
+  action fails.
+
+  The job needs read access to the contents of the repository.
+branding:
+  icon: "tag"
+  color: "blue"
+inputs:
+  tag:
+    description: "Git tag of the release"
+    required: true
+    type: string
+  fail-if-published:
+    description: "If 'true', the action fails when the release is published"
+    required: false
+    default: "false"
+    type: string
+outputs:
+  published:
+    description: "'true' if the release of the tag is published, 'false' if not"
+    value: ${{ steps.release-lookup.outputs.published }}
+runs:
+  using: "composite"
+  steps:
+    - name: Look up the release of the tag
+      shell: bash
+      id: release-lookup
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.tag }}
+        FAIL_IF_PUBLISHED: ${{ inputs.fail-if-published }}
+      run: |
+        # Do not guess when GitHub cannot answer. A wrong "not published"
+        # answer releases the tag a second time.
+        unknown_state() {
+          echo "::error title=Release state unknown::This job cannot tell if the release of tag $TAG is published. Run the job again."
+          exit 1
+        }
+
+        # Do not use `gh release view`. It can report "release not found" when
+        # GitHub returns a server error. Source: FetchRelease in
+        # https://github.com/cli/cli/blob/v2.108.0/pkg/cmd/release/shared/fetch.go
+        # This endpoint returns published releases only, so HTTP 404 means
+        # that there is none.
+        # Policy tags contain "/". gh api sends the path as it is, so encode the
+        # tag. A 404 from a path that matches no route reads as "not
+        # published", and the tag is released a second time.
+        encoded_tag=$(jq -rn --arg tag "$TAG" '$tag | @uri')
+        error_log="$RUNNER_TEMP/release-lookup-error.log"
+        if ! draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$encoded_tag" --jq .draft 2>"$error_log"); then
+          cat "$error_log" >&2
+          grep -q "HTTP 404" "$error_log" || unknown_state
+          echo "published=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        [ "$draft" == "false" ] || unknown_state
+        if [ "$FAIL_IF_PUBLISHED" == "true" ]; then
+          echo "::error title=Already released::The release of tag $TAG is already published. This job stops, so that it does not push or publish the policy again. Another run published the release, so you do not need to re-run this job."
+          exit 1
+        fi
+        echo "published=true" >> "$GITHUB_OUTPUT"

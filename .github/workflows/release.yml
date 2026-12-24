@@ -17,10 +17,25 @@ on:
 
 name: Release policy
 
+# Two runs of one tag must not overlap, because the second run can overwrite the
+# output of the first. The second run waits. If the first run published the
+# release, the second run does nothing.
+# Runs against a branch add the policy directory to the group, so that branch
+# runs of different policies do not wait for each other. Runs against a tag do
+# not add it, because they ignore that input.
+concurrency:
+  group: release-${{ github.ref }}${{ startsWith(github.ref, 'refs/heads/') && format('-{0}', inputs.policy-working-dir) || '' }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   calculate-policy-from-tag:
     runs-on: ubuntu-latest
+    permissions:
+      # The job checks out the code and reads the GitHub release of the tag.
+      contents: read
     outputs:
+      already-released: ${{ steps.release-state.outputs.already_released }}
       policy-working-dir: ${{ steps.calculate-vars.outputs.policy_working_dir }}
       policy-version: ${{ steps.calculate-vars.outputs.policy_version }}
       policy-name: ${{ steps.calculate-vars.outputs.policy_name }}
@@ -122,9 +137,31 @@ jobs:
           done
           echo "skip_publishing=$skip_publishing" >> $GITHUB_OUTPUT
 
+      - name: Look up the release of the tag
+        id: published-release
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        uses: ./.github/actions/check-release-published
+        with:
+          tag: ${{ github.ref_name }}
+
+      - name: Skip the release if it is already published
+        id: release-state
+        shell: bash
+        env:
+          PUBLISHED: ${{ steps.published-release.outputs.published }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$PUBLISHED" == "true" ]; then
+            echo "::notice title=Already released::The release of tag $TAG is already published, so this run does nothing. If a later job of an earlier run failed, for example push-artifacthub or release-catalog, open that run and use \"Re-run failed jobs\"."
+            echo "already_released=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "already_released=false" >> "$GITHUB_OUTPUT"
+
   ci:
     uses: ./.github/workflows/reusable-ci.yaml
     needs: calculate-policy-from-tag
+    if: needs.calculate-policy-from-tag.outputs.already-released != 'true'
     with:
       policy-working-dir: ${{ needs.calculate-policy-from-tag.outputs.policy-working-dir }}
 
@@ -132,6 +169,7 @@ jobs:
     name: "Pre release checks"
     runs-on: ubuntu-latest
     needs: [calculate-policy-from-tag]
+    if: needs.calculate-policy-from-tag.outputs.already-released != 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -150,6 +188,7 @@ jobs:
     runs-on: ubuntu-latest
     # needs: [calculate-policy-from-tag, ci, pre-release-checks]
     needs: [calculate-policy-from-tag, pre-release-checks, ci]
+    if: needs.calculate-policy-from-tag.outputs.already-released != 'true'
     permissions:
       # Required to create GH releases
       contents: write
@@ -162,6 +201,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A re-run of failed jobs keeps the outputs of `calculate-policy-from-tag`,
+      # so this job looks up the release again.
+      - name: Stop if the release is already published
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        uses: ./.github/actions/check-release-published
+        with:
+          tag: ${{ github.ref_name }}
+          fail-if-published: "true"
 
       # Runs before `kwctl annotate`, so that the Wasm module carries the URL
       # to which this workflow publishes the policy.
