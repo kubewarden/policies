@@ -1,0 +1,33 @@
+# Recommended baseline settings for tls-secret-policy.
+#
+# The policy has no built-in defaults: every list must be set explicitly.
+# This file is a starting point. It rejects SHA-1 signatures, RSA keys
+# smaller than 4096 bits, ECDSA curves smaller than P-384 and DSA.
+allowedKeyAlgorithms:
+  - rsa
+  - ecdsa-p384
+  - ecdsa-p521
+  - ed25519
+  - ml-dsa-44
+  - ml-dsa-65
+  - ml-dsa-87
+
+minimumRsaKeySize: 4096
+
+# allowedSignatureAlgorithms is optional. The signature algorithm is chosen by
+# the certificate authority that issued the certificate, not by the owner of
+# the Secret. Remove this setting to disable the check of the signature
+# algorithm.
+allowedSignatureAlgorithms:
+  - rsa-pkcs1-sha256
+  - rsa-pkcs1-sha384
+  - rsa-pkcs1-sha512
+  - rsa-pss-sha256
+  - rsa-pss-sha384
+  - rsa-pss-sha512
+  - ecdsa-sha384
+  - ecdsa-sha512
+  - ed25519
+  - ml-dsa-44
+  - ml-dsa-65
+  - ml-dsa-87

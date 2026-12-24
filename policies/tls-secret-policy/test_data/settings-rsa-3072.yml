@@ -1,0 +1,5 @@
+allowedKeyAlgorithms:
+  - rsa
+minimumRsaKeySize: 3072
+allowedSignatureAlgorithms:
+  - rsa-pkcs1-sha256
