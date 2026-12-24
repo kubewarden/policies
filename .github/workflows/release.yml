@@ -189,6 +189,14 @@ jobs:
     # needs: [calculate-policy-from-tag, ci, pre-release-checks]
     needs: [calculate-policy-from-tag, pre-release-checks, ci]
     if: needs.calculate-policy-from-tag.outputs.already-released != 'true'
+    # release-drafter can give the same draft to two tags of one policy. Two
+    # versions of one policy must not upload to and publish that draft at the
+    # same time, so the run of the second version waits. The lock of the
+    # workflow is per tag, and it cannot use the policy name.
+    concurrency:
+      group: release-policy-${{ needs.calculate-policy-from-tag.outputs.policy-name }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       # Required to create GH releases
       contents: write
