@@ -60,10 +60,10 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'TRIGGER-RELEASE') ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    continue-on-error: true
     concurrency:
       group: ${{ github.workflow }}-${{ matrix.policy-working-dir }}
     strategy:
+      fail-fast: false
       matrix:
         policy-working-dir: ${{ fromJSON(needs.calculate-policy-matrix.outputs.policy_working_dirs) }}
     steps:
@@ -116,11 +116,35 @@ jobs:
       - name: Create and push tag
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # A re-run, or a second run for the same commit, finds the tag here.
+        # release.yml does nothing when the release of the tag is already
+        # published.
         run: |
+          if tag_commit=$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}"); then
+            head_commit=$(git rev-parse HEAD)
+            if [ "$tag_commit" != "$head_commit" ]; then
+              echo "::error title=Tag exists::Tag $VERSION exists on commit $tag_commit," \
+                "but this job runs on commit $head_commit." \
+                "If this is a new release, increase the version in metadata.yml." \
+                "If the release of this tag did not start, run release.yml for the tag."
+              exit 1
+            fi
+            echo "Tag $VERSION already points at commit $head_commit." \
+              "The step does not create the tag again."
+            exit 0
+          fi
           git tag -a "$VERSION" -m "Release version $VERSION"
           git push origin "$VERSION"
 
       - name: Trigger release workflow
-        run: gh workflow run release.yml --ref "$VERSION"
+        # If the release does not start, the job must fail so that people see the
+        # problem. Do not add continue-on-error to this job or to this step.
+        run: |
+          if ! gh workflow run release.yml --ref "$VERSION"; then
+            echo "::error title=Release did not start::The request to start the release for tag" \
+              "$VERSION failed. Re-run this job. If the release of the tag is already published," \
+              "the release workflow does nothing."
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
