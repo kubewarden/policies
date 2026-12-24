@@ -110,15 +110,27 @@ jobs:
         with:
           policy-working-dir: "${{ matrix.policy-working-dir }}"
 
-      - name: Ensure that the requested version is not a downgrade
+      - name: Make sure that the requested version is higher than the current version
         if: ${{ inputs.policy-version != '' }}
         shell: bash
+        env:
+          CURRENT_VERSION: ${{ steps.policy-info.outputs.policy-version }}
+          REQUESTED_VERSION: ${{ inputs.policy-version }}
         run: |
-          semver_result=$(semver compare ${{ steps.policy-info.outputs.policy-version }} ${{ inputs.policy-version }})
-          if [ "$semver_result" == "1" ]; then
-            echo "::error title=Invalid version::Cannot downgrade a policy version"
-            exit 1
-          fi
+          semver_result=$(semver compare "$CURRENT_VERSION" "$REQUESTED_VERSION") || semver_result=""
+          case "$semver_result" in
+            -1)
+              exit 0
+              ;;
+            0|1)
+              echo "::error title=Invalid version::The requested version $REQUESTED_VERSION is not higher than the current version $CURRENT_VERSION. Give a higher version."
+              exit 1
+              ;;
+            *)
+              echo "::error title=Version comparison failed::The semver tool cannot compare $CURRENT_VERSION with $REQUESTED_VERSION. Read the output of semver above."
+              exit 1
+              ;;
+          esac
 
       # With an empty version input, release-drafter calculates the version
       # based on the PRs merged since the last release.
@@ -130,13 +142,45 @@ jobs:
           version: ${{ inputs.policy-version }}
           token: ${{ steps.generate-token.outputs.token }}
 
-      - name: Ensure that release drafter is not downgrading the policy version
+      - name: Make sure that release-drafter gives a version higher than the current version
+        shell: bash
+        env:
+          CURRENT_VERSION: ${{ steps.policy-info.outputs.policy-version }}
+          RESOLVED_VERSION: ${{ steps.create-release.outputs.resolved_version }}
+          REQUESTED_VERSION: ${{ inputs.policy-version }}
+          POLICY_BASENAME: ${{ steps.policy-info.outputs.policy-basename }}
         run: |
-          semver_result=$(semver compare ${{ steps.policy-info.outputs.policy-version }} ${{ steps.create-release.outputs.resolved_version }}) 
-          if [ "$semver_result" == "1" ]; then
-            echo "::error title=Invalid version::Cannot downgrade a policy version"
+          if [ -z "$RESOLVED_VERSION" ]; then
+            echo "::error title=No version::release-drafter did not give a version. Read the log of the step \"Create draft release and calculate version\"."
             exit 1
           fi
+
+          semver_result=$(semver compare "$CURRENT_VERSION" "$RESOLVED_VERSION") || semver_result=""
+          case "$semver_result" in
+            -1)
+              exit 0
+              ;;
+            1)
+              echo "::error title=Invalid version::release-drafter gave $RESOLVED_VERSION, which is lower than the current version $CURRENT_VERSION. The GitHub release of $POLICY_BASENAME/v$CURRENT_VERSION, or of an older version, is probably not published. Publish that release, or run this workflow with a policy-version higher than $CURRENT_VERSION."
+              exit 1
+              ;;
+            0)
+              if [ -n "$REQUESTED_VERSION" ]; then
+                echo "::error title=Same version::The policy already has the requested version $REQUESTED_VERSION. Give a higher version."
+                exit 1
+              fi
+              # Without this failure, Updatecli has no change, opens no PR, and
+              # the job passes.
+              tag="$POLICY_BASENAME/v$CURRENT_VERSION"
+              next_version=$(semver bump patch "$CURRENT_VERSION") || next_version="<a version higher than $CURRENT_VERSION>"
+              echo "::error title=Previous release not published::The GitHub release of the tag $tag is not published. It is probably a draft, because release.yml failed or did not run for this tag. For this reason, release-drafter gave the same version, and this workflow cannot open a release PR.%0Arelease-drafter uses this draft again. If the draft already has files from the failed run, for example policy.wasm or the SBOM files, delete these files from the draft first. If you do not delete them, the upload of the new files fails.%0ATo make a new release with a higher version, run:%0Agh workflow run trigger-policy-release.yaml -R $GITHUB_REPOSITORY -f policy-working-dir=$POLICY_BASENAME -f policy-version=$next_version%0ATo publish the release of $tag with the workflow code of that tag, run:%0Agh workflow run release.yml --ref \"$tag\" -R $GITHUB_REPOSITORY"
+              exit 1
+              ;;
+            *)
+              echo "::error title=Version comparison failed::The semver tool cannot compare $CURRENT_VERSION with $RESOLVED_VERSION. Read the output of semver above."
+              exit 1
+              ;;
+          esac
 
       - name: Create values.yaml for Updatecli based on release drafter release and policy information
         run: |
